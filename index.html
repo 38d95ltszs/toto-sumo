@@ -760,6 +760,12 @@ function secondSunday(y, m) {
   const wd = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   return 1 + ((7 - wd) % 7) + 7;
 }
+// 大相撲の番付発表日（JST・その日の0:00で番付予想を締め切り、以降に答え合わせ）。
+// 通常は初日（第2日曜）の13日前の月曜。一月場所だけは年末年始を挟むため、
+// 初日の20日前（12月下旬）の月曜に発表される（2024・2025・2026年度とも同じ）。
+function banzukeAnnounceMsOf(y, m) {
+  return Date.UTC(y, m - 1, secondSunday(y, m)) - (m === 1 ? 20 : 13) * 86400e3;
+}
 function bashoKeyOf(y, m) { return y + "-" + String(m).padStart(2, "0"); }
 // 本場所の月は漢数字表記（一月・三月・五月・七月・九月・十一月場所）
 const KANJI_MONTH = { 1: "一", 3: "三", 5: "五", 7: "七", 9: "九", 11: "十一" };
@@ -797,7 +803,7 @@ function bashoInfo() {
 // ============================================================
 // オフシーズンの日程（総合発表・番付予想の受付期間・大相撲の番付発表）
 // ・総合発表（トト番付編成会議）: 千秋楽3日後の水曜 10:00
-// ・大相撲の番付発表: 次の本場所初日(第2日曜)の13日前の月曜 午前
+// ・大相撲の番付発表: 次の本場所初日(第2日曜)の13日前の月曜 午前（一月場所は20日前の月曜）
 // ・番付予想の受付: 総合発表後 〜 番付発表の前日23:59（発表日0:00で締切）
 // ============================================================
 function offseasonSchedule() {
@@ -813,7 +819,7 @@ function offseasonSchedule() {
   const sougouMs = prev ? prev.startMs + 17 * 86400e3 : null;   // 千秋楽3日後の水曜
   const sougouDone = sougouMs !== null &&
     (t.dateMs > sougouMs || (t.dateMs === sougouMs && t.hm >= 10 * 60));
-  const announceMs = next ? next.startMs - 13 * 86400e3 : null; // 番付発表の月曜
+  const announceMs = next ? banzukeAnnounceMsOf(next.y, next.m) : null; // 番付発表の月曜
   const announceDone = announceMs !== null && t.dateMs >= announceMs; // 発表日0:00で受付終了
   const yosouOpen = sougouDone && announceMs !== null && t.dateMs < announceMs;
   return { prev, next, sougouMs, sougouDone, announceMs, announceDone, yosouOpen, now: t };
@@ -3088,7 +3094,7 @@ function renderSougou() {
     html += `
       <div class="card"><h3>📢 総合発表 — トト番付編成会議の結果</h3>
         <div class="center" style="padding:6px 0 2px">
-          <span class="muted" style="font-size:11px">大相撲の正式な番付発表は本場所の2週間前の月曜日です</span>
+          <span class="muted" style="font-size:11px">大相撲の正式な番付発表は本場所の2週間前の月曜日です（一月場所は年末年始のため3週間前）</span>
         </div>
         <div class="center" style="display:flex;justify-content:center;align-items:center;gap:12px;padding:10px 0 4px">
           <span style="text-align:center"><span class="muted" style="font-size:10px">今場所</span><br>
@@ -3289,7 +3295,8 @@ function yosouAnswerSlots(list) {
 function maybeGradeYosou() {
   const p = G.banzukePrediction;
   if (!p || p.graded || !p.forBashoKey) return false;
-  const deadline = bashoStartMsOf(p.forBashoKey) - 13 * 86400e3; // 番付発表の月曜0:00
+  const [py, pm] = p.forBashoKey.split("-").map(Number);
+  const deadline = banzukeAnnounceMsOf(py, pm); // 番付発表の月曜0:00
   if (jstNow().dateMs < deadline) return false;
   if (!p.confirmed) { p.graded = true; p.result = null; save(); return false; } // 未確定は不参加扱い
   const list = yosouAnswerList();
